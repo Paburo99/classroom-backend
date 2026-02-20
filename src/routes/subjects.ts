@@ -10,26 +10,31 @@ router.get('/', async (req, res) => {
     try {
         const { search, department, page = 1, limit = 10 } = req.query;
 
-        const currentPage = Math.max(1, +page);
-        const limitPerPage = Math.max(1, +limit);
-
-        const offset = (currentPage - 1) * limitPerPage;
+        const MAX_LIMIT = 100;
+        const currentPage = Math.max(1, Number(page) || 1);
+        const limitPerPage = Math.min(MAX_LIMIT, Math.max(1, Number(limit) || 10));        const offset = (currentPage - 1) * limitPerPage;
 
         const filterConditions = [];
 
+
+        // Helper to escape LIKE special characters
+        const escapeLikePattern = (str: string) => str.replace(/[%_]/g, '\\$&');
+
         // If search query exists, filter by subject name OR subject code
         if (search) {
+            const safeSearch = escapeLikePattern(String(search));
             filterConditions.push(
                 or(
-                    ilike(subjects.name, `%${search}%`),
-                    ilike(subjects.code, `%${search}%`)
+                    ilike(subjects.name, `%${safeSearch}%`),
+                    ilike(subjects.code, `%${safeSearch}%`)
                 )
             )
         }
 
         // If department filter exists, match department name
         if (department) {
-            filterConditions.push(ilike(departments.name, `%${department}%`))
+            const safeDepartment = escapeLikePattern(String(department));
+            filterConditions.push(ilike(departments.name, `%${safeDepartment}%`))
         }
 
         // Combine all filteres using AND if any exist
@@ -41,7 +46,7 @@ router.get('/', async (req, res) => {
             .leftJoin(departments, eq(subjects.departmentId, departments.id))
             .where(whereClause);
 
-        const totalCount = countResult[0]?.count ?? 0;
+        const totalCount = Number(countResult[0]?.count ?? 0);
 
         const subjectsList = await db
             .select({
